@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JX 智慧員工打卡</title>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+body {
+  margin: 0;
+  background: #edf3f3;
+  font-family: sans-serif;
+  text-align: center;
+  color: #234444;
+}
+header {
+  background: #007c83;
+  color: white;
+  padding: 30px 10px;
+}
+section {
+  background: white;
+  margin: 20px;
+  padding: 30px 15px;
+  border-radius: 18px;
+}
+#clock {
+  font-size: 48px;
+  font-weight: bold;
+}
+</style>
+</head>
+<body>
+
+<header>
+<h1>JX 嘉新五金行</h1>
+<p>智慧員工打卡系統</p>
+</header>
+
+<section>
+<h2 id="employee">LINE 身分驗證中</h2>
+<p id="date"></p>
+<div id="clock"></div>
+<p>GPS 店面定位打卡</p>
+</section>
+
+<section id="status">
+系統初始化中...
+</section>
+
+<script>
+function updateClock() {
+  const now = new Date();
+  document.getElementById("date").textContent =
+    now.toLocaleDateString("zh-TW");
+  document.getElementById("clock").textContent =
+    now.toLocaleTimeString("zh-TW", {
+      hour12: false
+    });
+}
+
+updateClock();
+setInterval(updateClock, 1000);
+
+async function init() {
+  const status = document.getElementById("status");
+
+  try {
+    status.textContent = "正在連接 LINE...";
+
+    await liff.init({
+      liffId: "2013054160-pn38H0dl"
+    });
+
+    if (!liff.isLoggedIn()) {
+      liff.login();
+      return;
+    }
+
+    const profile = await liff.getProfile();
+
+    document.getElementById("employee").textContent =
+      profile.displayName;
+
+    status.textContent = "LINE 身分驗證成功";
+
+  } catch (error) {
+    status.textContent = "驗證失敗：" + error.message;
+  }
+}
+
+init();
+</script>
+
+</body>
+</html>
