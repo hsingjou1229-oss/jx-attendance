@@ -1,11 +1,18 @@
+
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1">
 <title>JX 智慧員工打卡</title>
+
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+
 <style>
+* {
+  box-sizing: border-box;
+}
 body {
   margin: 0;
   background: #edf3f3;
@@ -18,6 +25,10 @@ header {
   color: white;
   padding: 30px 10px;
 }
+main {
+  max-width: 480px;
+  margin: auto;
+}
 section {
   background: white;
   margin: 20px;
@@ -28,8 +39,19 @@ section {
   font-size: 48px;
   font-weight: bold;
 }
+#status {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  line-height: 1.8;
+}
+footer {
+  color: #718582;
+  font-size: 12px;
+  padding: 20px;
+}
 </style>
 </head>
+
 <body>
 
 <header>
@@ -37,8 +59,11 @@ section {
 <p>智慧員工打卡系統</p>
 </header>
 
+<main>
+
 <section>
 <h2 id="employee">LINE 身分驗證中</h2>
+<p id="employeeId"></p>
 <p id="date"></p>
 <div id="clock"></div>
 <p>GPS 店面定位打卡</p>
@@ -48,13 +73,35 @@ section {
 系統初始化中...
 </section>
 
+</main>
+
+<footer>
+嘉新五金行 © JX Attendance System
+</footer>
+
 <script>
+
+const LIFF_ID = "2013054160-pn38H0dI";
+
+const API_URL =
+"https://script.google.com/macros/s/AKfycby75MW9plvScQU4umtdipAryTukM4tovUkoLY4w7Tvug0O_C0FNCTBNhWgI5gchox5E/exec";
+
+function showStatus(text) {
+  document.getElementById("status")
+    .textContent = text;
+}
+
 function updateClock() {
   const now = new Date();
+
   document.getElementById("date").textContent =
-    now.toLocaleDateString("zh-TW");
+    now.toLocaleDateString("zh-TW", {
+      timeZone: "Asia/Taipei"
+    });
+
   document.getElementById("clock").textContent =
     now.toLocaleTimeString("zh-TW", {
+      timeZone: "Asia/Taipei",
       hour12: false
     });
 }
@@ -62,14 +109,59 @@ function updateClock() {
 updateClock();
 setInterval(updateClock, 1000);
 
-async function init() {
-  const status = document.getElementById("status");
+async function callAPI(action, data = {}) {
+
+  const idToken = liff.getIDToken();
+
+  if (!idToken) {
+    throw new Error("無法取得 LINE 登入憑證");
+  }
+
+  const controller = new AbortController();
+
+  const timer = setTimeout(
+    () => controller.abort(), 30000
+  );
 
   try {
-    status.textContent = "正在連接 LINE...";
+
+    const response = await fetch(API_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "text/plain;charset=UTF-8"
+      },
+      redirect: "follow",
+      signal: controller.signal,
+      body: JSON.stringify({
+        ...data,
+        action: action,
+        idToken: idToken
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error(
+        "API HTTP 錯誤：" + response.status
+      );
+    }
+
+    const result = await response.json();
+
+    return result;
+
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function init() {
+
+  try {
+
+    showStatus("正在連接 LINE...");
 
     await liff.init({
-      liffId: "2013054160-pn38H0dI"
+      liffId: LIFF_ID
     });
 
     if (!liff.isLoggedIn()) {
@@ -79,17 +171,52 @@ async function init() {
 
     const profile = await liff.getProfile();
 
-    document.getElementById("employee").textContent =
-      profile.displayName;
+    document.getElementById("employee")
+      .textContent = profile.displayName;
 
-    status.textContent = "LINE 身分驗證成功";
+    showStatus(
+      "LINE 登入成功\n正在連接 JX 員工資料庫..."
+    );
+
+    const result = await callAPI("profile");
+
+    if (result.success) {
+
+      document.getElementById("employee")
+        .textContent = result.data.name + "，您好！";
+
+      document.getElementById("employeeId")
+        .textContent =
+          "員工編號：" + result.data.employeeId;
+
+      showStatus(
+        "LINE 登入成功\n" +
+        "JX API 連線成功\n" +
+        "員工身分驗證成功"
+      );
+
+    } else {
+
+      showStatus(
+        "LINE 登入成功\n" +
+        "JX API 已回應\n" +
+        result.message
+      );
+
+    }
 
   } catch (error) {
-    status.textContent = "驗證失敗：" + error.message;
+
+    showStatus(
+      "系統測試失敗\n" +
+      error.name + "：" + error.message
+    );
+
   }
 }
 
 init();
+
 </script>
 
 </body>
