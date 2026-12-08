@@ -3,47 +3,96 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport"
-      content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>JX 智慧員工打卡</title>
-
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 
 <style>
-* {
-  box-sizing: border-box;
+* { box-sizing: border-box; }
+
+[hidden] {
+  display: none !important;
 }
+
 body {
   margin: 0;
   background: #edf3f3;
-  font-family: sans-serif;
+  font-family: Arial, sans-serif;
   text-align: center;
   color: #234444;
 }
+
 header {
-  background: #007c83;
+  background: #007e80;
   color: white;
-  padding: 30px 10px;
+  padding: 25px 10px;
 }
+
+h1 {
+  font-size: 28px;
+  margin: 10px 0;
+}
+
 main {
   max-width: 480px;
   margin: auto;
+  padding: 18px;
 }
-section {
+
+.card {
   background: white;
-  margin: 20px;
-  padding: 30px 15px;
+  padding: 24px 16px;
   border-radius: 18px;
+  margin-bottom: 16px;
 }
+
 #clock {
-  font-size: 48px;
+  font-size: 46px;
   font-weight: bold;
+  margin: 15px 0;
 }
+
+.buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+button {
+  border: 0;
+  border-radius: 12px;
+  padding: 20px 10px;
+  font-size: 19px;
+  font-weight: bold;
+  color: white;
+  background: #007e80;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+}
+
+.out {
+  background: #326b98;
+}
+
+input {
+  width: 100%;
+  padding: 15px;
+  margin: 8px 0;
+  border: 1px solid #b9ccca;
+  border-radius: 10px;
+  font-size: 16px;
+}
+
 #status {
   white-space: pre-line;
-  overflow-wrap: anywhere;
   line-height: 1.8;
+  overflow-wrap: anywhere;
 }
+
 footer {
   color: #718582;
   font-size: 12px;
@@ -55,28 +104,64 @@ footer {
 <body>
 
 <header>
-<h1>JX 嘉新五金行</h1>
-<p>智慧員工打卡系統</p>
+  <h1>JX 嘉新五金行</h1>
+  <p>智慧員工打卡系統</p>
 </header>
 
 <main>
 
-<section>
-<h2 id="employee">LINE 身分驗證中</h2>
-<p id="employeeId"></p>
-<p id="date"></p>
-<div id="clock"></div>
-<p>GPS 店面定位打卡</p>
-</section>
+<div class="card">
+  <h2 id="employee">LINE 身分驗證中</h2>
+  <p id="employeeNumber"></p>
+  <div id="date"></div>
+  <div id="clock"></div>
+  <p>GPS 店面定位打卡</p>
+</div>
 
-<section id="status">
-系統初始化中...
-</section>
+<div id="binding" class="card" hidden>
+
+  <h3>首次員工帳號綁定</h3>
+
+  <p>請輸入主管提供的員工編號及綁定碼</p>
+
+  <input id="employeeId"
+         placeholder="員工編號，例如 JX001"
+         autocomplete="off">
+
+  <input id="bindingCode"
+         type="password"
+         placeholder="一次性綁定碼"
+         autocomplete="off">
+
+  <button id="bindButton"
+          style="width:100%"
+          onclick="bindEmployee()">
+    確認綁定
+  </button>
+
+</div>
+
+<div id="punchArea" class="buttons" hidden>
+
+  <button onclick="punch('上班')">
+    上班打卡
+  </button>
+
+  <button class="out"
+          onclick="punch('下班')">
+    下班打卡
+  </button>
+
+</div>
+
+<div class="card">
+  <div id="status">系統初始化中...</div>
+</div>
 
 </main>
 
 <footer>
-嘉新五金行 © JX Attendance System
+嘉新五金行 © JX Attendance System V2.1
 </footer>
 
 <script>
@@ -86,17 +171,25 @@ const LIFF_ID = "2013054160-pn38H0dI";
 const API_URL =
 "https://script.google.com/macros/s/AKfycby75MW9plvScQU4umtdipAryTukM4tovUkoLY4w7Tvug0O_C0FNCTBNhWgI5gchox5E/exec";
 
+let ready = false;
+let busy = false;
+
 function showStatus(text) {
   document.getElementById("status")
     .textContent = text;
 }
 
 function updateClock() {
+
   const now = new Date();
 
   document.getElementById("date").textContent =
     now.toLocaleDateString("zh-TW", {
-      timeZone: "Asia/Taipei"
+      timeZone: "Asia/Taipei",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+      weekday: "long"
     });
 
   document.getElementById("clock").textContent =
@@ -109,12 +202,23 @@ function updateClock() {
 updateClock();
 setInterval(updateClock, 1000);
 
+function updateButtons() {
+
+  document.querySelectorAll("#punchArea button")
+    .forEach(button => {
+      button.disabled = !ready || busy;
+    });
+
+  document.getElementById("bindButton")
+    .disabled = busy;
+}
+
 async function callAPI(action, data = {}) {
 
   const idToken = liff.getIDToken();
 
   if (!idToken) {
-    throw new Error("無法取得 LINE 登入憑證");
+    throw new Error("請重新登入 LINE");
   }
 
   const controller = new AbortController();
@@ -126,17 +230,23 @@ async function callAPI(action, data = {}) {
   try {
 
     const response = await fetch(API_URL, {
+
       method: "POST",
+
       headers: {
         "Content-Type": "text/plain;charset=UTF-8"
       },
+
       redirect: "follow",
+
       signal: controller.signal,
+
       body: JSON.stringify({
         ...data,
         action: action,
         idToken: idToken
       })
+
     });
 
     if (!response.ok) {
@@ -147,10 +257,85 @@ async function callAPI(action, data = {}) {
 
     const result = await response.json();
 
-    return result;
+    if (!result.success) {
+      throw new Error(
+        result.message || "系統處理失敗"
+      );
+    }
+
+    return result.data;
 
   } finally {
     clearTimeout(timer);
+  }
+}
+
+async function loadProfile() {
+
+  ready = false;
+  busy = true;
+
+  document.getElementById("binding").hidden = true;
+  document.getElementById("punchArea").hidden = true;
+  document.getElementById("employeeNumber")
+    .textContent = "";
+
+  updateButtons();
+
+  try {
+
+    const employee = await callAPI("profile");
+
+    document.getElementById("employee")
+      .textContent = employee.name + "，您好！";
+
+    document.getElementById("employeeNumber")
+      .textContent =
+        "員工編號：" + employee.employeeId;
+
+    document.getElementById("binding")
+      .hidden = true;
+
+    document.getElementById("punchArea")
+      .hidden = false;
+
+    ready = true;
+
+    showStatus(
+      "員工身分驗證成功\n請選擇打卡功能"
+    );
+
+  } catch (error) {
+
+    ready = false;
+
+    document.getElementById("punchArea")
+      .hidden = true;
+
+    if (error.message.includes("員工尚未綁定")) {
+
+      document.getElementById("employee")
+        .textContent = "首次登入或帳號待確認";
+
+      document.getElementById("binding")
+        .hidden = false;
+
+      showStatus(
+        "尚未找到有效的員工帳號\n" +
+        "請完成綁定，若已綁定請聯絡主管"
+      );
+
+    } else {
+
+      showStatus(error.message);
+
+    }
+
+  } finally {
+
+    busy = false;
+    updateButtons();
+
   }
 }
 
@@ -169,52 +354,156 @@ async function init() {
       return;
     }
 
-    const profile = await liff.getProfile();
+    showStatus("正在驗證員工身分...");
 
-    document.getElementById("employee")
-      .textContent = profile.displayName;
-
-    showStatus(
-      "LINE 登入成功\n正在連接 JX 員工資料庫..."
-    );
-
-    const result = await callAPI("profile");
-
-    if (result.success) {
-
-      document.getElementById("employee")
-        .textContent = result.data.name + "，您好！";
-
-      document.getElementById("employeeId")
-        .textContent =
-          "員工編號：" + result.data.employeeId;
-
-      showStatus(
-        "LINE 登入成功\n" +
-        "JX API 連線成功\n" +
-        "員工身分驗證成功"
-      );
-
-    } else {
-
-      showStatus(
-        "LINE 登入成功\n" +
-        "JX API 已回應\n" +
-        result.message
-      );
-
-    }
+    await loadProfile();
 
   } catch (error) {
 
     showStatus(
-      "系統測試失敗\n" +
-      error.name + "：" + error.message
+      "系統初始化失敗：" + error.message
     );
 
   }
 }
 
+async function bindEmployee() {
+
+  if (busy) return;
+
+  const employeeId =
+    document.getElementById("employeeId")
+      .value.trim().toUpperCase();
+
+  const code =
+    document.getElementById("bindingCode")
+      .value.trim();
+
+  if (!employeeId || !code) {
+
+    showStatus("請輸入員工編號及綁定碼");
+    return;
+
+  }
+
+  busy = true;
+  updateButtons();
+
+  showStatus("正在驗證員工綁定資料...");
+
+  try {
+
+    await callAPI("bind", {
+      employeeId: employeeId,
+      code: code
+    });
+
+    document.getElementById("bindingCode")
+      .value = "";
+
+    await loadProfile();
+
+  } catch (error) {
+
+    showStatus(
+      error.name === "AbortError"
+        ? "連線逾時，請重新開啟系統確認是否已綁定"
+        : error.message
+    );
+
+  } finally {
+
+    busy = false;
+    updateButtons();
+
+  }
+}
+
+function punch(type) {
+
+  if (!ready || busy) return;
+
+  if (!navigator.geolocation) {
+
+    showStatus("此瀏覽器不支援 GPS 定位");
+    return;
+
+  }
+
+  busy = true;
+  updateButtons();
+
+  showStatus("正在取得 GPS 定位...");
+
+  navigator.geolocation.getCurrentPosition(
+
+    async function(position) {
+
+      try {
+
+        showStatus("正在寫入打卡紀錄...");
+
+        const result = await callAPI("punch", {
+
+          type: type,
+
+          lat: position.coords.latitude,
+
+          lon: position.coords.longitude,
+
+          accuracy: position.coords.accuracy
+
+        });
+
+        showStatus(
+          result.message + "\n" +
+          "員工：" + result.name + "\n" +
+          "日期：" + result.date + "\n" +
+          "時間：" + result.time + "\n" +
+          "距離店面：" + result.distance + " 公尺"
+        );
+
+      } catch (error) {
+
+        showStatus(
+          error.name === "AbortError"
+            ? "連線逾時，請主管確認打卡紀錄後再操作"
+            : error.message
+        );
+
+      } finally {
+
+        busy = false;
+        updateButtons();
+
+      }
+
+    },
+
+    function(error) {
+
+      showStatus(
+        "GPS 定位失敗\n" +
+        "請確認手機已開啟定位權限\n" +
+        error.message
+      );
+
+      busy = false;
+      updateButtons();
+
+    },
+
+    {
+      enableHighAccuracy: true,
+      timeout: 20000,
+      maximumAge: 0
+    }
+
+  );
+
+}
+
+updateButtons();
 init();
 
 </script>
