@@ -10,7 +10,91 @@ section,#todayCard{scroll-margin-top:72px}
 #otList .record,#otAdminList .record{font-size:15px}
 input,select,textarea{font-family:inherit}
 @media(max-width:380px){main{padding:10px}.card{padding:16px 12px}#jump button{font-size:14px}}
-</style></head><body><header><h1>JX 嘉新五金行</h1><p>智慧員工出勤管理系統</p></header><main>
+
+/* JX V3.0 手機介面優化 */
+
+main {
+  width: 100%;
+  min-width: 0;
+}
+
+.card, form, label, section {
+  min-width: 0;
+  max-width: 100%;
+}
+
+input, select, textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 50px;
+  padding: 12px 8px;
+}
+
+input::-webkit-date-and-time-value {
+  min-width: 0;
+  text-align: left;
+}
+
+#jump {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  padding: 6px;
+}
+
+#jump button {
+  min-width: 0;
+  padding: 12px 2px;
+  font-size: 14px;
+  border-radius: 10px;
+}
+
+section, #todayCard {
+  scroll-margin-top: 115px;
+}
+
+.record {
+  background: #f5f9f8;
+  border: 1px solid #dce8e8;
+  border-radius: 12px;
+  padding: 14px 12px;
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.record strong {
+  display: block;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 380px) {
+  #jump button {
+    font-size: 12px;
+  }
+
+  main {
+    padding: 10px;
+  }
+
+  .card {
+    padding: 18px 12px;
+  }
+}</style></head><body><header><h1>JX 嘉新五金行</h1><p>智慧員工出勤管理系統</p></header><main>
 <div class="card"><h2 id="employee">LINE 身分驗證中</h2><p id="employeeNumber"></p><div id="date"></div><div id="clock"></div><p>GPS 店面定位打卡</p><div id="todayStatus" hidden></div></div>
 <div id="binding" class="card" hidden><h3>首次員工帳號綁定</h3><p>請輸入主管提供的員工編號及綁定碼</p><input id="employeeId" placeholder="員工編號，例如 JX001" autocomplete="off"><input id="bindingCode" type="password" placeholder="一次性綁定碼" autocomplete="off"><button id="bindButton" style="width:100%" onclick="bindEmployee()">確認綁定</button></div>
 <nav id="jump" aria-label="快速前往" hidden>
